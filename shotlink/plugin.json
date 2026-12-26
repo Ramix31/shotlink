@@ -1,0 +1,7 @@
+{
+  "name": "shotlink",
+  "common_name": "Shotlink",
+  "description": "Screenshots to your phone, for Steam",
+  "version": "1.0.0",
+  "backendType": "lua"
+}
