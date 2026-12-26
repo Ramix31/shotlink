@@ -46,7 +46,7 @@ static class Setup
         var version = File.Exists(loader) ? FileVersionInfo.GetVersionInfo(loader) : null;
         bool active = version != null && (version.ProductName ?? "").Contains("Millennium")
             && Regex.IsMatch(version.FileVersion ?? "", @"^v?([3-9]|\d\d)\.");
-        if (!active || !Directory.Exists(PluginsDir))
+        if (!active)
             throw new Problem("Shotlink يحتاج Millennium 3 أو أحدث.\nثبّته من steambrew.app، شغّل Steam مرة، ثم افتح هذا البرنامج من جديد.");
         if (!File.Exists(ConfigFile))
             throw new Problem("Millennium مثبت بس ما اشتغل للحين.\nشغّل Steam مرة، ثم افتح هذا البرنامج من جديد.");
@@ -88,16 +88,22 @@ static class Setup
         var parser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         Dictionary<string, object> root = null;
         try { root = parser.DeserializeObject(json) as Dictionary<string, object>; } catch (ArgumentException) { }
-        object plugins, list;
-        if (root == null || !root.TryGetValue("plugins", out plugins) || !(plugins is Dictionary<string, object>)
-            || !((Dictionary<string, object>)plugins).TryGetValue("enabledPlugins", out list) || !(list is object[])
-            || ((object[])list).Any(x => !(x is string)))
-            throw new Problem("إعدادات Millennium بشكل ما أعرفه.\nشغّل Steam مرة ثم حاول مرة ثانية.");
-        var names = ((object[])list).Cast<string>().Where(x => x != PluginName && !OldNames.Contains(x)).ToList();
+        if (root == null) throw new Problem("إعدادات Millennium بشكل ما أعرفه.\nشغّل Steam مرة ثم حاول مرة ثانية.");
+        // Millennium writes "enabledPlugins" only once a first plugin has been enabled.
+        object value;
+        var plugins = root.TryGetValue("plugins", out value) ? value as Dictionary<string, object> : null;
+        var list = plugins != null && plugins.TryGetValue("enabledPlugins", out value) ? value as object[] : null;
+        if (list != null && list.Any(x => !(x is string))) throw new Problem("إعدادات Millennium بشكل ما أعرفه.");
+        var names = (list ?? new object[0]).Cast<string>().Where(x => x != PluginName && !OldNames.Contains(x)).ToList();
         if (add != null) names.Add(add);
 
         var found = Regex.Matches(json, "\"enabledPlugins\"\\s*:\\s*\\[[^\\]]*\\]");
-        if (found.Count != 1) throw new Problem("إعدادات Millennium بشكل ما أعرفه.");
+        if (list == null || found.Count != 1)
+        {
+            if (plugins == null) root["plugins"] = plugins = new Dictionary<string, object>();
+            plugins["enabledPlugins"] = names;
+            return parser.Serialize(root);
+        }
         string nl = json.Contains("\r\n") ? "\r\n" : "\n";
         string text = names.Count == 0 ? "\"enabledPlugins\": []"
             : "\"enabledPlugins\": [" + nl + string.Join("," + nl, names.Select(n => "      " + parser.Serialize(n))) + nl + "    ]";
@@ -141,7 +147,7 @@ static class Setup
                     using (var to = File.Create(path)) from.CopyTo(to);
                 }
             }
-            Directory.CreateDirectory(backup);
+            Directory.CreateDirectory(backup); Directory.CreateDirectory(PluginsDir);
             bool placed = false;
             try
             {
@@ -282,6 +288,7 @@ static class Setup
             remove.Text = "إزالة"; remove.Bounds = new Rectangle(26, 292, 84, 44);
             install.Click += delegate { Run(true); };
             remove.Click += delegate { Run(false); };
+            Activated += delegate { if (!busy && !install.Enabled) Refresh(null); }; // Millennium may be ready by now
             AcceptButton = install;
             Controls.AddRange(new Control[] { install, remove });
             ResumeLayout(false); PerformAutoScale();
