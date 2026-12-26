@@ -48,7 +48,7 @@ When a new version is out, a notice appears in Steam. Click it, then restart Ste
 ## 📥 Install
 
 1. Install [Millennium 3](https://steambrew.app/) and start Steam once.
-2. Download the ZIP from the [latest release](https://github.com/Ramix31/shotlink/releases/latest), extract it and open **Shotlink-Setup.exe**.
+2. Download **Shotlink-Setup.exe** from the [latest release](https://github.com/Ramix31/shotlink/releases/latest) and open it.
 3. Press the blue button (**تثبيت**, "Install"). It closes Steam, installs and enables the plugin, then opens Steam again.
 
 <img src="docs/installer.png" width="420" alt="The Shotlink installer window">
@@ -60,10 +60,10 @@ The installer is not Authenticode-signed, so Windows may show an unknown publish
 To remove the plugin, open **Shotlink-Setup.exe** again and press **إزالة** ("Remove").
 
 <details>
-<summary><b>Manual install</b></summary>
+<summary><b>Manual install (ZIP)</b></summary>
 
 1. Install [Millennium 3](https://steambrew.app/), then close Steam completely.
-2. [Download this repository](https://github.com/Ramix31/shotlink/archive/refs/heads/main.zip) and extract it.
+2. Download **Shotlink-1.0.0.zip** from the [latest release](https://github.com/Ramix31/shotlink/releases/latest) and extract it.
 3. Copy the `shotlink` folder into `Steam/millennium/plugins`, so that you get `plugins/shotlink/plugin.json`.
 4. Start Steam and enable **Shotlink** in Millennium's plugin settings.
 
@@ -116,7 +116,7 @@ Shotlink is free. If you like it, you can buy me a coffee:
 
 ### طريقة التركيب
 1. ثبّت [Millennium 3](https://steambrew.app/) وشغّل Steam مرة.
-2. حمّل الملف من [آخر إصدار](https://github.com/Ramix31/shotlink/releases/latest)، فك ضغطه، وافتح **Shotlink-Setup.exe**.
+2. حمّل **Shotlink-Setup.exe** من [آخر إصدار](https://github.com/Ramix31/shotlink/releases/latest) وافتحه.
 3. اضغط **تثبيت**. بيقفل Steam ويركّب الإضافة ويفعّلها ويفتحه من جديد.
 
 <img src="docs/installer.png" width="420" alt="نافذة تثبيت Shotlink">
@@ -124,6 +124,12 @@ Shotlink is free. If you like it, you can buy me a coffee:
 لو طلع تحذير ويندوز، اضغط More info ثم Run anyway، لأن الملف ما عليه شهادة ويندوز.
 
 عشان تزيل الإضافة، افتح نفس البرنامج واضغط **إزالة**.
+
+**التركيب اليدوي (ZIP):**
+1. ثبّت Millennium 3 واقفل Steam بالكامل.
+2. حمّل **Shotlink-1.0.0.zip** من [آخر إصدار](https://github.com/Ramix31/shotlink/releases/latest) وفك ضغطه.
+3. انقل مجلد `shotlink` إلى `Steam\millennium\plugins`.
+4. شغّل Steam وفعّل **Shotlink** من إعدادات Millennium.
 
 ### ما وصلت الصورة؟
 - تأكد إن الإضافة مفعّلة في Millennium، ثم أعد تشغيل Steam.
