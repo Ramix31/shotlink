@@ -20,9 +20,11 @@ long BCryptHash(void* alg, void* secret, unsigned long secretSize, const char* d
 long BCryptImportKeyPair(void* alg, void* import, const wchar_t* type, void** key, const char* blob, unsigned long size, unsigned long flags);
 long BCryptVerifySignature(void* key, void* padding, const unsigned char* hash, unsigned long hashSize, const char* sig, unsigned long sigSize, unsigned long flags);
 long BCryptDestroyKey(void* key);
+int GetKeyboardLayoutList(int n, void** list);
 ]]
 local crt = ffi.load("msvcrt")
 local bcrypt = ffi.load("bcrypt")
+local user32 = ffi.load("user32")
 local CHUNK = 3 * 1024 * 1024 -- divisible by 3, and its base64 fits Millennium's 8 MB reply limit
 
 local function wide(text)
@@ -54,6 +56,15 @@ end
 function log_line(text)
     logger:info((tostring(text):gsub("[\r\n]+", " ")))
     return true
+end
+
+-- Steam has no Arabic interface, so an Arabic keyboard in Windows decides the language of our notices.
+function notice_language()
+    local list = ffi.new("void*[64]")
+    for i = 0, user32.GetKeyboardLayoutList(64, list) - 1 do
+        if tonumber(ffi.cast("uintptr_t", list[i]) % 1024) == 1 then return "ar" end -- primary language 1 is Arabic
+    end
+    return "en"
 end
 
 -- Updates. Only packages signed with our private key are accepted, so neither a stolen GitHub

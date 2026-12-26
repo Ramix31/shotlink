@@ -43,27 +43,27 @@ Turn on **Save an uncompressed copy** in Steam's screenshot settings, keep AVIF 
 Screenshots upload two at a time and the rest wait their turn. If your connection drops, Shotlink tries again up to three times: after 5 seconds, 30 seconds and 5 minutes.
 
 ### Updates inside Steam
-When a new version is out, a notice appears in Steam. Click it, then restart Steam when you are ready. Nothing is installed until you click. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
+When a new version is out, a notice appears in Steam. Click it to install, then click again to restart Steam. Nothing is installed until you click. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
 
 ## 📥 Install
 
 1. Install [Millennium 3](https://steambrew.app/) and start Steam once.
 2. Download **Shotlink-Setup.exe** from the [latest release](https://github.com/Ramix31/shotlink/releases/latest) and open it.
-3. Press the blue button (**تثبيت**, "Install"). It closes Steam, installs and enables the plugin, then opens Steam again.
+3. Press **Install**. It closes Steam, installs and enables the plugin, then opens Steam again.
 
-<img src="docs/installer.png" width="420" alt="The Shotlink installer window">
+<img src="docs/installer-en.png" width="420" alt="The Shotlink installer window">
 
-The installer and the update notices are in Arabic for now.
+The installer and the update notices are in Arabic if Windows has an Arabic keyboard, and in English otherwise.
 
 The installer is not Authenticode-signed, so Windows may show an unknown publisher warning. Press **More info**, then **Run anyway**.
 
-To remove the plugin, open **Shotlink-Setup.exe** again and press **إزالة** ("Remove").
+To remove the plugin, open **Shotlink-Setup.exe** again and press **Remove**.
 
 <details>
 <summary><b>Manual install (ZIP)</b></summary>
 
 1. Install [Millennium 3](https://steambrew.app/), then close Steam completely.
-2. Download **Shotlink-1.0.0.zip** from the [latest release](https://github.com/Ramix31/shotlink/releases/latest) and extract it.
+2. Download the ZIP from the [latest release](https://github.com/Ramix31/shotlink/releases/latest) and extract it.
 3. Copy the `shotlink` folder into `Steam/millennium/plugins`, so that you get `plugins/shotlink/plugin.json`.
 4. Start Steam and enable **Shotlink** in Millennium's plugin settings.
 
@@ -112,7 +112,7 @@ Shotlink is free. If you like it, you can buy me a coffee:
 - **إرسال تلقائي:** Steam فيه زر "إرسال إلى الهاتف"، بس لازم تضغطه لكل صورة. الإضافة تسويها عنك.
 - **بدون ضغط إضافي:** فعّل حفظ نسخة غير مضغوطة من إعدادات الصور في Steam، وخل AVIF مقفل، وترسل لك PNG. غير كذا ترسل صورة Steam العادية بدون ما تضغطها مرة ثانية.
 - **صوّر براحتك:** ترفع صورتين في نفس الوقت والباقي ينتظر دوره. ولو فصل النت تعيد المحاولة لين 3 مرات.
-- **التحديث من داخل Steam:** يطلع لك تنبيه، تضغط عليه وتعيد تشغيل Steam. ما يتثبت شيء إلا إذا ضغطت، وأي ملف ما عليه توقيعنا ينرفض.
+- **التحديث من داخل Steam:** يطلع لك تنبيه، تضغط عليه يتحدّث، وتضغط مرة ثانية يعيد تشغيل Steam. ما يتثبت شيء إلا إذا ضغطت، وأي ملف ما عليه توقيعنا ينرفض.
 
 ### طريقة التركيب
 1. ثبّت [Millennium 3](https://steambrew.app/) وشغّل Steam مرة.
@@ -127,7 +127,7 @@ Shotlink is free. If you like it, you can buy me a coffee:
 
 **التركيب اليدوي (ZIP):**
 1. ثبّت Millennium 3 واقفل Steam بالكامل.
-2. حمّل **Shotlink-1.0.0.zip** من [آخر إصدار](https://github.com/Ramix31/shotlink/releases/latest) وفك ضغطه.
+2. حمّل ملف ZIP من [آخر إصدار](https://github.com/Ramix31/shotlink/releases/latest) وفك ضغطه.
 3. انقل مجلد `shotlink` إلى `Steam\millennium\plugins`.
 4. شغّل Steam وفعّل **Shotlink** من إعدادات Millennium.
 

@@ -27,6 +27,10 @@ static class Setup
     static readonly string[] Files = { @"plugin.json", @"backend\main.lua", @".millennium\Dist\index.js" };
     static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
+    // Arabic for anyone with an Arabic keyboard in Windows, as in the plugin; English for the rest.
+    static bool arabic = InputLanguage.InstalledInputLanguages.Cast<InputLanguage>().Any(x => (x.Handle.ToInt64() & 0x3ff) == 1);
+    static string T(string ar, string en) { return arabic ? ar : en; }
+
     // Shutdown and restart are skipped when a folder is passed on the command line (used for testing).
     static string steam;
     static bool manageSteam = true;
@@ -39,7 +43,7 @@ static class Setup
         if (steam == null)
         {
             var path = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
-            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) throw new Problem("ما لقيت Steam على هذا الجهاز.");
+            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) throw new Problem(T("ما لقيت Steam على هذا الجهاز.", "Steam was not found on this PC."));
             steam = Path.GetFullPath(path);
         }
         string loader = Path.Combine(steam, "wsock32.dll");
@@ -47,9 +51,9 @@ static class Setup
         bool active = version != null && (version.ProductName ?? "").Contains("Millennium")
             && Regex.IsMatch(version.FileVersion ?? "", @"^v?([3-9]|\d\d)\.");
         if (!active)
-            throw new Problem("Shotlink يحتاج Millennium 3 أو أحدث.\nثبّته من steambrew.app، شغّل Steam مرة، ثم افتح هذا البرنامج من جديد.");
+            throw new Problem(T("Shotlink يحتاج Millennium 3 أو أحدث.\nثبّته من steambrew.app، شغّل Steam مرة، ثم افتح هذا البرنامج من جديد.", "Shotlink needs Millennium 3 or newer.\nInstall it from steambrew.app, start Steam once, then open this again."));
         if (!File.Exists(ConfigFile))
-            throw new Problem("Millennium مثبت بس ما اشتغل للحين.\nشغّل Steam مرة، ثم افتح هذا البرنامج من جديد.");
+            throw new Problem(T("Millennium مثبت بس ما اشتغل للحين.\nشغّل Steam مرة، ثم افتح هذا البرنامج من جديد.", "Millennium is installed but has not run yet.\nStart Steam once, then open this again."));
     }
 
     static bool Running(string name) { return Process.GetProcessesByName(name).Length > 0; }
@@ -59,14 +63,14 @@ static class Setup
         bool wasRunning = Running("steam");
         if (!manageSteam || !wasRunning && !Running("millennium.luavm64")) return false;
         var app = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "RunningAppID", 0);
-        if (app is int && (int)app != 0) throw new Problem("فيه لعبة شغالة. اقفلها أول ثم حاول مرة ثانية.");
+        if (app is int && (int)app != 0) throw new Problem(T("فيه لعبة شغالة. اقفلها أول ثم حاول مرة ثانية.", "A game is running. Close it first, then try again."));
         if (wasRunning) Process.Start(Path.Combine(steam, "steam.exe"), "-shutdown");
         for (int i = 0; i < 90; i++)
         {
             if (!Running("steam") && !Running("millennium.luavm64")) return wasRunning;
             Thread.Sleep(500);
         }
-        throw new Problem("Steam ما تقفل. اقفله بنفسك ثم حاول مرة ثانية.");
+        throw new Problem(T("Steam ما تقفل. اقفله بنفسك ثم حاول مرة ثانية.", "Steam did not close. Close it yourself, then try again."));
     }
 
     static void StartSteam()
@@ -88,12 +92,12 @@ static class Setup
         var parser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         Dictionary<string, object> root = null;
         try { root = parser.DeserializeObject(json) as Dictionary<string, object>; } catch (ArgumentException) { }
-        if (root == null) throw new Problem("إعدادات Millennium بشكل ما أعرفه.\nشغّل Steam مرة ثم حاول مرة ثانية.");
+        if (root == null) throw new Problem(T("إعدادات Millennium بشكل ما أعرفه.\nشغّل Steam مرة ثم حاول مرة ثانية.", "Millennium's settings file could not be read.\nStart Steam once, then try again."));
         // Millennium writes "enabledPlugins" only once a first plugin has been enabled.
         object value;
         var plugins = root.TryGetValue("plugins", out value) ? value as Dictionary<string, object> : null;
         var list = plugins != null && plugins.TryGetValue("enabledPlugins", out value) ? value as object[] : null;
-        if (list != null && list.Any(x => !(x is string))) throw new Problem("إعدادات Millennium بشكل ما أعرفه.");
+        if (list != null && list.Any(x => !(x is string))) throw new Problem(T("إعدادات Millennium بشكل ما أعرفه.", "Millennium's settings file could not be read."));
         var names = (list ?? new object[0]).Cast<string>().Where(x => x != PluginName && !OldNames.Contains(x)).ToList();
         if (add != null) names.Add(add);
 
@@ -181,8 +185,8 @@ static class Setup
     static string Explain(Exception e)
     {
         if (e is Problem) return e.Message;
-        if (e is UnauthorizedAccessException) return "ما عندي صلاحية أكتب في مجلد Steam.\nشغّل البرنامج كمسؤول (Run as administrator).";
-        return "صار خطأ: " + e.Message;
+        if (e is UnauthorizedAccessException) return T("ما عندي صلاحية أكتب في مجلد Steam.\nشغّل البرنامج كمسؤول (Run as administrator).", "No permission to write to the Steam folder.\nRight-click this program and choose Run as administrator.");
+        return T("صار خطأ: ", "Something went wrong: ") + e.Message;
     }
 
     [STAThread]
@@ -236,7 +240,7 @@ static class Setup
             using (var p = Rounded(box, 10 * k)) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
             if (Focused && ShowFocusCues)
                 using (var p = Rounded(new RectangleF(k / 2, k / 2, Width - k - 1, Height - k - 1), 13 * k)) using (var pen = new Pen(Ink, k)) g.DrawPath(pen, p);
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | (arabic ? TextFormatFlags.RightToLeft : 0));
         }
     }
 
@@ -265,8 +269,8 @@ static class Setup
 
         Label Line(string text, float size, string font, Color color, int top, int height, int right)
         {
-            var l = new Label { Text = text, Font = new Font(font, size), ForeColor = color, RightToLeft = RightToLeft.Yes, UseMnemonic = false,
-                Bounds = new Rectangle(28, top, 424 - right, height) };
+            var l = new Label { Text = text, Font = new Font(font, size), ForeColor = color, RightToLeft = arabic ? RightToLeft.Yes : RightToLeft.No, UseMnemonic = false,
+                Bounds = new Rectangle(arabic ? 28 : 28 + right, top, 424 - right, height) };
             Controls.Add(l);
             return l;
         }
@@ -281,11 +285,11 @@ static class Setup
 
             Line("Shotlink", 20, "Segoe UI Semibold", Ink, 24, 38, 76);
             Line("Screenshots to your phone, for Steam", 9.5f, "Segoe UI", Soft, 62, 22, 76);
-            Line("صوّر بـF12، وتوصلك الصورة على جوالك.", 13, "Segoe UI Semibold", Ink, 112, 32, 0);
-            Line("الصور تنرفع بحسابك لسيرفرات Valve، وتوصلك في تطبيق Steam.", 10, "Segoe UI", Soft, 148, 26, 0);
+            Line(T("صوّر بـF12، وتوصلك الصورة على جوالك.", "Press F12 and the screenshot is on your phone."), 13, "Segoe UI Semibold", Ink, 112, 32, 0);
+            Line(T("الصور تنرفع بحسابك لسيرفرات Valve، وتوصلك في تطبيق Steam.", "Uploaded to Valve with your account, shown in the Steam app."), 10, "Segoe UI", Soft, 148, 26, 0);
 
             install.Bounds = new Rectangle(118, 292, 336, 44); install.Font = new Font("Segoe UI Semibold", 11);
-            remove.Text = "إزالة"; remove.Bounds = new Rectangle(26, 292, 84, 44);
+            remove.Text = T("إزالة", "Remove"); remove.Bounds = new Rectangle(26, 292, 84, 44);
             install.Click += delegate { Run(true); };
             remove.Click += delegate { Run(false); };
             Activated += delegate { if (!busy && !install.Enabled) Refresh(null); }; // Millennium may be ready by now
@@ -299,12 +303,12 @@ static class Setup
         {
             var g = e.Graphics; float k = g.DpiX / 96f;
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(logo, 392 * k, 26 * k, 60 * k, 60 * k);
+            g.DrawImage(logo, (arabic ? 392 : 28) * k, 26 * k, 60 * k, 60 * k);
             using (var p = Rounded(new RectangleF(28 * k, 194 * k, 424 * k, 76 * k), 16 * k)) using (var b = new SolidBrush(Panel)) g.FillPath(b, p);
-            using (var b = new SolidBrush(dot)) g.FillEllipse(b, 422 * k, 227 * k, 10 * k, 10 * k);
+            using (var b = new SolidBrush(dot)) g.FillEllipse(b, (arabic ? 422 : 48) * k, 227 * k, 10 * k, 10 * k);
             // drawn here instead of in a Label: the Label got scaled twice above 100%
-            var box = Rectangle.Round(new RectangleF(44 * k, 200 * k, 366 * k, 64 * k));
-            var flags = TextFormatFlags.RightToLeft | TextFormatFlags.Right | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            var box = Rectangle.Round(new RectangleF((arabic ? 44 : 70) * k, 200 * k, 366 * k, 64 * k));
+            var flags = (arabic ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : 0) | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             int height = Math.Min(box.Height, TextRenderer.MeasureText(g, status, Font, box.Size, flags).Height);
             TextRenderer.DrawText(g, status, Font, new Rectangle(box.X, box.Y + (box.Height - height) / 2, box.Width, height), Ink, flags);
         }
@@ -320,24 +324,24 @@ static class Setup
             install.Enabled = ready; remove.Visible = removable; install.Primary = !present;
             int right = install.Right, left = removable ? remove.Right + remove.Left / 3 : remove.Left;
             install.Bounds = new Rectangle(left, install.Top, right - left, install.Height);
-            install.Text = present ? "إعادة التثبيت" : "تثبيت";
+            install.Text = present ? T("إعادة التثبيت", "Reinstall") : T("تثبيت", "Install");
             if (error != null) Show(error, Bad);
-            else if (present && !enabled) Show("مركّب بس معطّل في Millennium.\nاضغط إعادة التثبيت عشان يشتغل.", Bad);
-            else if (present) Show("مركّب ومفعّل.\nلأعلى جودة، فعّل حفظ نسخة غير مضغوطة من إعدادات Steam.", Good);
-            else Show("جاهز للتثبيت. لو Steam مفتوح بيتقفل ويفتح من جديد.", Accent);
+            else if (present && !enabled) Show(T("مركّب بس معطّل في Millennium.\nاضغط إعادة التثبيت عشان يشتغل.", "Installed, but disabled in Millennium.\nPress Reinstall to turn it on."), Bad);
+            else if (present) Show(T("مركّب ومفعّل.\nلأعلى جودة، فعّل حفظ نسخة غير مضغوطة من إعدادات Steam.", "Installed and enabled.\nFor best quality, save an uncompressed copy in Steam's settings."), Good);
+            else Show(T("جاهز للتثبيت. لو Steam مفتوح بيتقفل ويفتح من جديد.", "Ready to install. If Steam is open, it will restart."), Accent);
         }
 
         void Run(bool installing)
         {
             busy = true; install.Enabled = remove.Enabled = false;
-            Show(installing ? "جاري التثبيت، لحظة..." : "جاري الإزالة، لحظة...", Accent);
+            Show(installing ? T("جاري التثبيت، لحظة...", "Installing...") : T("جاري الإزالة، لحظة...", "Removing..."), Accent);
             new Thread(delegate()
             {
                 string error = null, details = null;
                 try { Change(installing); }
                 catch (Problem e) { error = e.Message; }
                 catch (UnauthorizedAccessException e) { error = Explain(e); }
-                catch (Exception e) { error = "ما كملت العملية. حاول مرة ثانية."; details = e.Message; }
+                catch (Exception e) { error = T("ما كملت العملية. حاول مرة ثانية.", "That did not finish. Try again."); details = e.Message; }
                 try
                 {
                     BeginInvoke(new Action(delegate

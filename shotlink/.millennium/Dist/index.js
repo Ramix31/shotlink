@@ -195,34 +195,59 @@
   // Update notice, in Millennium's own toast style. Millennium only announces plugins from its store.
   // The download, its signature check and the installation are in main.lua.
   const DOWNLOAD = "https://github.com/Ramix31/shotlink/releases/latest";
+  const TEXTS = {
+    ar: {
+      title: "تحديث Shotlink", offer: v => `نزل ${v}، اضغط للتحديث`, busy: () => "جاري التحديث...",
+      done: () => "تم. اضغط لإعادة تشغيل Steam", game: () => "اقفل اللعبة أول ثم اضغط هنا", failed: () => "ما كمل. اضغط لتحميله بنفسك",
+    },
+    en: {
+      title: "Shotlink update", offer: v => `Click to update to ${v}`, busy: () => "Updating...",
+      done: () => "Done. Click to restart Steam", game: () => "Close your game, then click", failed: () => "Failed. Click to download it",
+    },
+  };
   let announced = "";
-
-  function toast(body, onClick) {
-    const { toaster, IconsModule } = window.MILLENNIUM_API;
-    toaster.toast({
-      title: "تحديث Shotlink", body, duration: 10000, onClick,
-      logo: IconsModule?.Download && window.SP_REACT?.createElement(IconsModule.Download),
-    });
-  }
 
   const callUpdater = async method =>
     String(await within(window.Millennium.callServerMethod(NAME, method, {}), 40000, method)).replace(/^"|"$/g, "");
 
-  async function installUpdate() {
-    const result = await callUpdater("install_update").catch(e => { log(`update: ${e?.message ?? e}`); });
-    if (result === "ok") toast("تم التحديث. أعد تشغيل Steam عشان يشتغل.");
-    else toast("ما كمل التحديث. اضغط هنا لتحميله بنفسك.", () => SteamClient.System.OpenInSystemBrowser(DOWNLOAD));
+  // One notice whose text follows the update: a toast stays on screen after a click, and the next one waits behind it.
+  function announce(version, language) {
+    const { toaster, IconsModule } = window.MILLENNIUM_API, React = window.SP_REACT;
+    const texts = TEXTS[language], dir = language === "ar" ? "rtl" : "ltr", watchers = new Set();
+    let state = "offer", since = 0;
+    const set = next => { state = next; since = Date.now(); watchers.forEach(redraw => redraw({})); };
+
+    function Body() {
+      const redraw = React.useState()[1];
+      React.useEffect(() => { watchers.add(redraw); return () => watchers.delete(redraw); }, []);
+      return React.createElement("span", { dir }, texts[state](version));
+    }
+
+    const show = () => toaster.toast({
+      title: React.createElement("span", { dir }, texts.title), body: React.createElement(Body), duration: 10000, onClick,
+      logo: IconsModule?.Download && React.createElement(IconsModule.Download),
+    });
+
+    async function onClick() {
+      if (Date.now() - since < 1000) return; // a double click must not also restart Steam
+      if (state === "offer") {
+        set("busy");
+        const result = await callUpdater("install_update").catch(e => { log(`update: ${e?.message ?? e}`); });
+        set(result === "ok" ? "done" : "failed");
+        show(); // in case the first one is about to disappear
+      } else if (state === "done" || state === "game") {
+        if (window.SteamUIStore?.RunningApps?.length) set("game");
+        else SteamClient.User.StartRestart(false);
+      } else if (state === "failed") SteamClient.System.OpenInSystemBrowser(DOWNLOAD);
+    }
+    show();
   }
 
   async function checkUpdate() {
     try {
       const version = await callUpdater("check_update");
       if (!/^\d+\.\d+\.\d+$/.test(version) || version === announced) return;
-      let clicked = false;
-      toast(`نزل الإصدار ${version}. اضغط هنا للتحديث.`, () => {
-        if (!clicked) installUpdate();
-        clicked = true;
-      });
+      announce(version, await callUpdater("notice_language").catch(() => "") === "ar" ? "ar" : "en");
       announced = version;
     } catch (e) { log(`update check: ${e?.message ?? e}`); }
   }
