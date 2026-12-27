@@ -16,7 +16,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Shotlink Setup")]
 [assembly: AssemblyProduct("Shotlink")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // never a DLL lying next to it in Downloads
 
 class Problem : Exception { public Problem(string m) : base(m) { } }
 
@@ -172,6 +173,8 @@ static class Setup
                     if (!Directory.Exists(Path.Combine(PluginsDir, name))) Directory.Move(Path.Combine(backup, name), Path.Combine(PluginsDir, name));
                 throw;
             }
+            // the list of unsent pictures holds account numbers and file names
+            if (!install) try { File.Delete(Path.Combine(root, @"config\shotlink-queue.txt")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             try { Delete(backup); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         catch

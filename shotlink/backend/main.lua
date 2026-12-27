@@ -1,3 +1,4 @@
+local bit = require("bit")
 local ffi = require("ffi")
 local http = require("http")
 local json = require("json")
@@ -9,6 +10,7 @@ local utils = require("utils")
 ffi.cdef[[
 int MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* s, int n, wchar_t* w, int wn);
 void* _wfopen(const wchar_t* path, const wchar_t* mode);
+void* _wfsopen(const wchar_t* path, const wchar_t* mode, int share);
 int _fseeki64(void* f, long long offset, int origin);
 size_t fread(void* buffer, size_t size, size_t count, void* f);
 size_t fwrite(const char* buffer, size_t size, size_t count, void* f);
@@ -16,6 +18,16 @@ int ferror(void* f);
 int fclose(void* f);
 int MoveFileExW(const wchar_t* from, const wchar_t* to, unsigned long flags);
 int DeleteFileW(const wchar_t* path);
+unsigned long GetFileAttributesW(const wchar_t* path);
+typedef struct {
+    unsigned long attributes, created[2], accessed[2], written[2], sizeHigh, sizeLow, reserved[2];
+    wchar_t name[260], shortName[14];
+} SHOTLINK_FILE;
+void* FindFirstFileW(const wchar_t* pattern, SHOTLINK_FILE* found);
+int FindNextFileW(void* search, SHOTLINK_FILE* found);
+int FindClose(void* search);
+void GetSystemTimeAsFileTime(unsigned long* time);
+int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t* w, int wn, char* s, int n, const char* fallback, int* used);
 long BCryptHash(void* alg, void* secret, unsigned long secretSize, const char* data, unsigned long size, unsigned char* out, unsigned long outSize);
 long BCryptImportKeyPair(void* alg, void* import, const wchar_t* type, void** key, const char* blob, unsigned long size, unsigned long flags);
 long BCryptVerifySignature(void* key, void* padding, const unsigned char* hash, unsigned long hashSize, const char* sig, unsigned long sigSize, unsigned long flags);
@@ -34,22 +46,99 @@ local function wide(text)
     return buffer
 end
 
+-- base64 of one part of a file, "" when it cannot be opened or the offset is at its end
+local function read_part(path, offset)
+    local file = crt._wfsopen(wide(path), wide("rb"), 0x20) -- fails while another program is still writing it
+    if file == nil then return "" end
+    local buffer = ffi.new("uint8_t[?]", CHUNK)
+    local size = 0
+    if crt._fseeki64(file, offset, 0) == 0 then
+        size = tonumber(crt.fread(buffer, 1, CHUNK, file))
+    end
+    crt.fclose(file)
+    if size == 0 then return "" end
+    return utils.base64_encode(ffi.string(buffer, size))
+end
+
 -- base64 of one part of a PNG, "" when the file is missing or the offset is at its end
 function read_png(payload)
     local ok, args = pcall(json.decode, payload)
     if not ok or type(args) ~= "table" or type(args.path) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 then return "" end
     -- only Steam's own copies on a drive, never a network address: <game>_<date>_<number>.png
     if args.path:find("%z") or not args.path:match("^%a:[\\/]") or not args.path:match("[\\/]%d+_%d+_%d+%.png$") then return "" end
-    local file = crt._wfopen(wide(args.path), wide("rb"))
-    if file == nil then return "" end
-    local buffer = ffi.new("uint8_t[?]", CHUNK)
-    local size = 0
-    if crt._fseeki64(file, args.offset, 0) == 0 then
-        size = tonumber(crt.fread(buffer, 1, CHUNK, file))
+    return read_part(args.path, args.offset)
+end
+
+-- Pictures of games outside Steam, from the folder chosen on the settings page.
+local PICTURES = { png = true, jpg = true, jpeg = true, webp = true }
+
+local function is_folder(path)
+    if type(path) ~= "string" or path:find("%z") or path:find("%.%.[\\/]") or not path:match("^%a:[\\/][^\\/]") then return false end
+    local attributes = ffi.C.GetFileAttributesW(wide(path))
+    return attributes ~= 0xFFFFFFFF and bit.band(attributes, 16) ~= 0
+end
+
+local function unix_ms(time) -- Windows counts 100 ns steps from 1601
+    return math.floor((tonumber(time[1]) * 4294967296 + tonumber(time[0])) / 10000) - 11644473600000
+end
+
+local function utf8(name)
+    local n = ffi.C.WideCharToMultiByte(65001, 0, name, -1, nil, 0, nil, nil)
+    local buffer = ffi.new("char[?]", n + 1)
+    ffi.C.WideCharToMultiByte(65001, 0, name, -1, buffer, n, nil, nil)
+    return ffi.string(buffer)
+end
+
+-- Pictures made after since (ms): "<until>;<written>|<created>|<name in hex>;...", or "missing". The next call continues at until.
+-- until lies 3 s back, so a picture that is still being written is left for the next call.
+function new_pictures(payload)
+    local ok, args = pcall(json.decode, payload)
+    if not ok or type(args) ~= "table" or type(args.since) ~= "number" or not is_folder(args.folder) then return "missing" end
+    local now = ffi.new("unsigned long[2]")
+    ffi.C.GetSystemTimeAsFileTime(now)
+    local till = unix_ms(now) - 3000
+    local found, result = ffi.new("SHOTLINK_FILE"), { ("%.0f"):format(till) }
+    local function scan(inside, depth)
+        local folders = {}
+        local search = ffi.C.FindFirstFileW(wide(args.folder .. "\\" .. inside .. "*"), found)
+        if search == ffi.cast("void*", -1) then return end
+        repeat
+            local name = utf8(found.name)
+            if bit.band(tonumber(found.attributes), 16) ~= 0 then
+                local tag = tonumber(found.reserved[0]) -- links and junctions lead out of the chosen folder
+                local link = bit.band(tonumber(found.attributes), 0x400) ~= 0 and (tag == 0xA0000003 or tag == 0xA000000C)
+                if name ~= "." and name ~= ".." and not link then folders[#folders + 1] = inside .. name .. "\\" end
+            elseif PICTURES[(name:match("%.(%w+)$") or ""):lower()] then
+                local written, created = unix_ms(found.written), unix_ms(found.created)
+                -- written long after its creation: an old picture that was edited
+                if written > args.since and written <= till and written - created < 60000 then
+                    local hex = (inside .. name):gsub(".", function(c) return ("%02x"):format(c:byte()) end)
+                    result[#result + 1] = ("%.0f|%.0f|%s"):format(written, created, hex)
+                end
+            end
+        until ffi.C.FindNextFileW(search, found) == 0
+        ffi.C.FindClose(search)
+        if depth < 2 then for _, folder in ipairs(folders) do scan(folder, depth + 1) end end -- some programs make one per game
     end
-    crt.fclose(file)
-    if size == 0 then return "" end
-    return utils.base64_encode(ffi.string(buffer, size))
+    scan("", 0)
+    return table.concat(result, ";")
+end
+
+-- like read_png; "!gone" when the picture was deleted or another one has taken its place
+function read_picture(payload)
+    local ok, args = pcall(json.decode, payload)
+    if not ok or type(args) ~= "table" or type(args.name) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 or type(args.created) ~= "number" then return "" end
+    if #args.name % 2 ~= 0 or args.name:find("[^0-9a-f]") or not is_folder(args.folder) then return "" end
+    local name = args.name:gsub("..", function(pair) return string.char(tonumber(pair, 16)) end)
+    if name:find("[%z:/*?]") or ("\\" .. name):find("\\%.%.\\") or not PICTURES[(name:match("%.(%w+)$") or ""):lower()] then return "" end
+    local path = args.folder .. "\\" .. name
+    local found = ffi.new("SHOTLINK_FILE")
+    local search = ffi.C.FindFirstFileW(wide(path), found)
+    if search == ffi.cast("void*", -1) then return "!gone" end
+    ffi.C.FindClose(search)
+    local created = unix_ms(found.created)
+    if math.floor(created / 1000) ~= args.created or unix_ms(found.written) - created >= 60000 then return "!gone" end
+    return read_part(path, args.offset)
 end
 
 -- called from the frontend so results end up in millennium/logs/shotlink_log.log
@@ -120,6 +209,27 @@ end
 
 local function move_file(from, to)
     return ffi.C.MoveFileExW(wide(from), wide(to), 9) ~= 0 -- replace existing, write through
+end
+
+-- The list of unsent screenshots, written by the frontend. Outside the plugin folder, which the installer replaces.
+local function queue_file()
+    return millennium.get_install_path() .. "/config/shotlink-queue.txt"
+end
+
+function load_queue()
+    if ffi.C.GetFileAttributesW(wide(queue_file())) == 0xFFFFFFFF then return "" end -- no file before the first screenshot
+    local ok, text = pcall(read_file, queue_file())
+    return ok and text or "error" -- locked for a moment, not empty
+end
+
+function save_queue(text)
+    if type(text) ~= "string" or #text > 2000000 or text:find("[^%w|;._-]") then return "refused" end
+    local ok, problem = pcall(function()
+        write_file(queue_file() .. ".new", text) -- then swapped in, so a crash never leaves half a list
+        assert(move_file(queue_file() .. ".new", queue_file()), "cannot replace the waiting list")
+    end)
+    if not ok then logger:info(tostring(problem)) end
+    return ok and "ok" or "failed"
 end
 
 local function installed_version()
