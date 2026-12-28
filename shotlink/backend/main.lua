@@ -46,6 +46,18 @@ local function wide(text)
     return buffer
 end
 
+-- Millennium 3.10.0 ends the plugin on an error inside its JSON module, even within pcall,
+-- so only the flat {"name":"text","name":1} that our page sends reaches it.
+local function arguments(payload)
+    if type(payload) ~= "string" then return end
+    local rest = payload:gsub('\\["\\bfnrt]', "."):gsub("\\u00%x%x", "."):gsub('"[^"\\]*"', "s"):match("^{(.*)}$")
+    if not rest then return end
+    for field in (rest .. ","):gmatch("(.-),") do
+        if field ~= "s:s" and not tonumber(field:match("^s:(%-?%d[%d.e+-]*)$") or "") then return end
+    end
+    return json.decode(payload)
+end
+
 -- base64 of one part of a file, "" when it cannot be opened or the offset is at its end
 local function read_part(path, offset)
     local file = crt._wfsopen(wide(path), wide("rb"), 0x20) -- fails while another program is still writing it
@@ -62,8 +74,8 @@ end
 
 -- base64 of one part of a PNG, "" when the file is missing or the offset is at its end
 function read_png(payload)
-    local ok, args = pcall(json.decode, payload)
-    if not ok or type(args) ~= "table" or type(args.path) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 then return "" end
+    local args = arguments(payload)
+    if not args or type(args.path) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 then return "" end
     -- only Steam's own copies on a drive, never a network address: <game>_<date>_<number>.png
     if args.path:find("%z") or not args.path:match("^%a:[\\/]") or not args.path:match("[\\/]%d+_%d+_%d+%.png$") then return "" end
     return read_part(args.path, args.offset)
@@ -92,8 +104,8 @@ end
 -- Pictures made after since (ms): "<until>;<written>|<created>|<name in hex>;...", or "missing". The next call continues at until.
 -- until lies 3 s back, so a picture that is still being written is left for the next call.
 function new_pictures(payload)
-    local ok, args = pcall(json.decode, payload)
-    if not ok or type(args) ~= "table" or type(args.since) ~= "number" or not is_folder(args.folder) then return "missing" end
+    local args = arguments(payload)
+    if not args or type(args.since) ~= "number" or not is_folder(args.folder) then return "missing" end
     local now = ffi.new("unsigned long[2]")
     ffi.C.GetSystemTimeAsFileTime(now)
     local till = unix_ms(now) - 3000
@@ -126,8 +138,8 @@ end
 
 -- like read_png; "!gone" when the picture was deleted or another one has taken its place
 function read_picture(payload)
-    local ok, args = pcall(json.decode, payload)
-    if not ok or type(args) ~= "table" or type(args.name) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 or type(args.created) ~= "number" then return "" end
+    local args = arguments(payload)
+    if not args or type(args.name) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 or type(args.created) ~= "number" then return "" end
     if #args.name % 2 ~= 0 or args.name:find("[^0-9a-f]") or not is_folder(args.folder) then return "" end
     local name = args.name:gsub("..", function(pair) return string.char(tonumber(pair, 16)) end)
     if name:find("[%z:/*?]") or ("\\" .. name):find("\\%.%.\\") or not PICTURES[(name:match("%.(%w+)$") or ""):lower()] then return "" end
@@ -257,7 +269,8 @@ local function find_update()
     local signature, payload = reply.body:match("^(%x+)\n(.+)$")
     assert(signature and signed_by_us(payload, signature), "bad signature")
     local package = json.decode(payload)
-    assert(package.id == "shotlink", "wrong plugin")
+    assert(type(package) == "table" and package.id == "shotlink", "wrong plugin")
+    assert(type(package.files) == "table" and type(package.version) == "string", "incomplete")
     for _, name in ipairs(FILES) do assert(type(package.files[name]) == "string" and #package.files[name] > 20, "incomplete") end
     assert(package.files["plugin.json"]:find('"version": "' .. package.version .. '"', 1, true), "version mismatch")
     if newer(package.version, installed_version()) then pending = package end
