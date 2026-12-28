@@ -142,9 +142,9 @@
   }
 
   // Same result as Steam's own shot, for a picture of a game outside Steam.
-  async function readOutside({ link, outside, details }) {
+  async function readOutside({ link, outside, details, chosen }) {
     const path = fromHex(outside);
-    const bytes = await readFile("read_picture", { folder: link.path, name: toHex(path.slice(link.path.length + 1)), created: details.nCreated });
+    const bytes = chosen ? await readFile("read_chosen", { path }) : await readFile("read_picture", { folder: link.path, name: toHex(path.slice(link.path.length + 1)), created: details.nCreated });
     if (!bytes.length) throw new Error("the picture cannot be read yet");
     // not its own name: Xbox Game Bar puts the title of the window in it, and Steam and the log need none
     return { name: `picture.${path.split(".").pop().toLowerCase()}`, bytes: bytes.buffer };
@@ -168,7 +168,7 @@
     const checkStill = async () => {
       const now = await excludedGames();
       if (account() !== job.owner) throw final("the Steam account changed", "account");
-      if (job.outside && !linked?.includes(job.link)) throw final("folder no longer linked", "excluded");
+      if (job.outside && !job.chosen && !linked?.includes(job.link)) throw final("folder no longer linked", "excluded");
       if (now.includes(strGameID) || job.serial < cancelled.get(strGameID)) throw final("excluded game", "excluded");
     };
     await checkStill();
@@ -562,6 +562,11 @@
     return [...links, newLink(account(), path)];
   });
 
+  // One picture picked by hand, however old. It is not on the waiting list: closing Steam drops it.
+  function sendChosen(path) {
+    enqueue({ details: { strGameID: OUTSIDE }, outside: toHex(path), chosen: true, owner: account(), tries: 0, serial: serial++ });
+  }
+
   const STEAM_NAME = /^(\d+_)?\d{14}_\d+\.\w+$/; // Steam's own screenshots are already sent
   const seen = new Set();
   let watching = false;
@@ -612,7 +617,8 @@
       games: "ألعاب ما تنرسل صورها", add: "أضف لعبة", gamesNote: "آخر ألعابك فوق", remove: "شيل",
       folder: "صور الألعاب من برا Steam", choose: "أضف مجلد", folderNote: "أضف المجلد اللي تنحفظ فيه صورها، وتقدر تضيف أكثر من واحد",
       folderOn: "أي صورة جديدة تنزل هنا وSteam مفتوح تنرسل لجوالك، حتى لو مو من لعبة", folderOverlap: "متداخل مع مجلد مضاف، شيل المضاف أول", open: "نافذة Shotlink",
-      latest: "آخر الصور", none: "الصور اللي تاخذها تطلع هنا", again: "أعد الإرسال", state: { busy: "جاري الإرسال", sent: "انرسلت", failed: "ما انرسلت", unsure: "ما تأكد وصولها" }, folderBad: "اختر مجلد الصور نفسه، مو القرص كامل", error: "ما انحفظ، جرب مرة ثانية",
+      latest: "آخر الصور", none: "الصور اللي تاخذها تطلع هنا", again: "أعد الإرسال", old: "أرسل صورة قديمة", oldNote: "اختر أي صورة من جهازك، وتطلع حالتها فوق", oldPick: "اختر صورة", oldBad: "اختر صورة PNG أو JPG أو WebP من قرص في جهازك",
+      state: { busy: "جاري الإرسال", sent: "انرسلت", failed: "ما انرسلت", unsure: "ما تأكد وصولها" }, folderBad: "اختر مجلد الصور نفسه، مو القرص كامل", error: "ما انحفظ، جرب مرة ثانية",
     },
     en: {
       sending: "Sending screenshots", on: "On", hour: "Paused for 1 hour", restart: "Paused until Steam restarts",
@@ -621,7 +627,8 @@
       games: "Never send from these games", add: "Add a game", gamesNote: "Your latest games come first", remove: "Remove",
       folder: "Games outside Steam", choose: "Add a folder", folderNote: "Add the folder where their screenshots are saved. You can add several",
       folderOn: "Every new picture made here while Steam is open is sent to your phone, even if it is not from a game", folderOverlap: "It overlaps a folder in the list. Remove that one first", open: "Shotlink window",
-      latest: "Latest pictures", none: "Pictures you take appear here", again: "Send again", state: { busy: "Sending", sent: "Sent", failed: "Not sent", unsure: "May not have arrived" }, folderBad: "Choose the screenshot folder itself, not a whole drive", error: "Not saved, please try again",
+      latest: "Latest pictures", none: "Pictures you take appear here", again: "Send again", old: "Send an old picture", oldNote: "Choose any picture on this PC. Its status appears above", oldPick: "Choose a picture", oldBad: "Choose a PNG, JPG or WebP picture from a drive on this PC",
+      state: { busy: "Sending", sent: "Sent", failed: "Not sent", unsure: "May not have arrived" }, folderBad: "Choose the screenshot folder itself, not a whole drive", error: "Not saved, please try again",
     },
   };
 
@@ -637,7 +644,7 @@
     const button = (label, onClick) => h(DialogButton, { key: label, style: { width: "auto", padding: "0 16px" }, onClick }, say(label));
 
     function Settings({ inWindow }) {
-      const redraw = React.useState()[1], [failed, setFailed] = React.useState(false), [folderError, setFolderError] = React.useState("");
+      const redraw = React.useState()[1], [failed, setFailed] = React.useState(false), [folderError, setFolderError] = React.useState(""), [oldBad, setOldBad] = React.useState(false);
       React.useEffect(() => {
         Promise.all([excludedGames(), linkedFolders()]).then(() => redraw({}), () => setFailed(true));
         watchers.add(redraw);
@@ -661,12 +668,22 @@
 
       const mine = (linked ?? []).filter(link => link.owner === account());
       const settle = done => done.then(() => { setFolderError(""); redraw({}); }, e => { log(`settings: ${e?.message ?? e}`); setFolderError(e?.overlap ? texts.folderOverlap : texts.error); });
+      const pick = async options => {
+        const picked = await Promise.resolve(SteamClient.System.OpenFileDialog(options)).catch(() => ""); // rejects when closed
+        return String(picked || "").replace(/\//g, "\\").replace(/\\+$/, "");
+      };
       const chooseFolder = async () => {
-        const picked = await Promise.resolve(SteamClient.System.OpenFileDialog({ strTitle: texts.choose, strInitialFile: mine.at(-1)?.path ?? "", bChooseDirectory: true })).catch(() => ""); // rejects when closed
-        const path = String(picked || "").replace(/\//g, "\\").replace(/\\+$/, "");
+        const path = await pick({ strTitle: texts.choose, strInitialFile: mine.at(-1)?.path ?? "", bChooseDirectory: true });
         if (!path) return;
         if (!/^[a-z]:\\./i.test(path)) return setFolderError(texts.folderBad);
         await settle(addFolder(path));
+      };
+      const chooseOld = async () => {
+        const path = await pick({ strTitle: texts.old, strInitialFile: "", rgFilters: [{ strFileTypeName: "PNG, JPG, WebP", rFilePatterns: ["*.png", "*.jpg", "*.jpeg", "*.webp"], bUseAsDefault: true }] });
+        if (!path) return;
+        const good = /^[a-z]:\\.*\.(png|jpe?g|webp)$/i.test(path);
+        setOldBad(!good);
+        if (good) sendChosen(path);
       };
 
       const all = window.appStore?.allApps ?? [], ids = excluded ?? [];
@@ -675,7 +692,8 @@
       const row = (key, label, description, options, selectedOption, onChange) =>
         h(Field, { key, childrenLayout: inWindow ? "inline" : "below", label: say(label), description: say(description) },
           h(Dropdown, { rgOptions: options, selectedOption, strDefaultLabel: texts.add, onChange }));
-      return h("div", null, ...(inWindow ? [latest(all)] : []),
+      return h("div", null, ...(inWindow ? [latest(all),
+        h(Field, { key: "old", label: say(texts.old), description: say(oldBad ? texts.oldBad : texts.oldNote) }, button(texts.oldPick, chooseOld))] : []),
         row("pause", texts.sending, note, ["on", "hour", "restart"].map(data => ({ data, label: say(texts[data]) })), mode, pause),
         row("games", texts.games, failed ? texts.error : texts.gamesNote,
           excluded ? choices.slice(0, 100).map(app => ({ data: String(app.gameid), label: app.display_name })) : [],

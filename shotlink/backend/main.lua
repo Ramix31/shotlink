@@ -153,6 +153,14 @@ function read_picture(payload)
     return read_part(path, args.offset)
 end
 
+-- like read_png, for one picture the user picked by hand; any age, but only pictures and only from a drive
+function read_chosen(payload)
+    local args = arguments(payload)
+    if not args or type(args.path) ~= "string" or type(args.offset) ~= "number" or args.offset < 0 then return "" end
+    if args.path:find("%z") or not args.path:match("^%a:[\\/][^:]+$") or not PICTURES[(args.path:match("%.(%w+)$") or ""):lower()] then return "" end
+    return read_part(args.path, args.offset)
+end
+
 -- called from the frontend so results end up in millennium/logs/shotlink_log.log
 function log_line(text)
     logger:info((tostring(text):gsub("[\r\n]+", " ")))

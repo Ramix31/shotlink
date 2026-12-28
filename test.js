@@ -134,6 +134,13 @@ function setup(mode, disk = { text: "" }, library = []) {
     },
     Millennium: { callServerMethod(_, method, args) {
       if (method === "log_line") return s.logs.push(args.text);
+      if (method === "read_chosen") {
+        const { path, offset } = JSON.parse(args.payload);
+        if (!pictures.has(path) || offset) return '""';
+        const name = path.split("\\").at(-1);
+        s.names.push(name);
+        return JSON.stringify(Buffer.from(name).toString("base64"));
+      }
       if (method === "new_pictures" || method === "read_picture") {
         const { folder, since, name, created } = JSON.parse(args.payload);
         s.folderCalls.push(method);
@@ -228,9 +235,9 @@ function setup(mode, disk = { text: "" }, library = []) {
       },
     });
   };
+  s.windowPage = () => s.windows.at(-1).text.children.flat(Infinity).find(child => child?.redraw);
   s.latest = () => {
-    const page = s.windows.at(-1).text.children.flat(Infinity).find(child => child?.redraw);
-    const section = page.text.find(row => row.key === "latest");
+    const section = s.windowPage().text.find(row => row.key === "latest");
     return section.children.flat(Infinity).filter(child => child?.type === "figure").map(card => {
       const [name, state, again] = card.children.flat(Infinity).filter(Boolean);
       return { name, state, again: again?.child === "Send again" ? again.onClick : undefined };
@@ -1439,4 +1446,77 @@ test("private details are dropped from every kind of picture, the rest is untouc
     await s.tick(0);
     assert.equal(s.uploaded, expected);
   }
+});
+
+const oldName = "صورة قديمة.JPG", oldPath = "D:\\Archive\\" + oldName;
+const oldRow = s => s.windowPage().text.find(row => row.key === "old");
+async function pickOld(s, path = oldPath) {
+  s.pick = path;
+  await oldRow(s).child.onClick();
+  await s.tick(0);
+}
+
+test("choose an old picture from an unlinked folder once without a game", async () => {
+  const s = await openWindow(setup(undefined, { text: "", now: 864000000 }));
+  s.disk.pictures.set(oldPath, { made: 1, time: 2 });
+  await s.tick(864000);
+  assert.equal(oldRow(s).child.child, "Choose a picture");
+  await pickOld(s);
+  await s.tick(10000);
+  assert.deepEqual(s.commits, [oldName]);
+  assert.deepEqual(s.gameIds, [null]);
+  assert.deepEqual(s.latest().map(item => item.state), ["Sent"]);
+});
+
+test("closing the picture picker or choosing nothing does nothing", async () => {
+  const s = await openWindow(setup());
+  for (const path of [Error("cancel"), ""]) await pickOld(s, path);
+  assert.deepEqual(s.latest(), []);
+  assert.deepEqual(s.attempts, []);
+});
+
+test("invalid pictures show an error until a valid pick", async () => {
+  const s = await openWindow(setup()), note = oldRow(s).description;
+  for (const path of ["C:\\a.gif", "C:\\a.heic", "\\\\server\\share\\a.jpg", "C:\\a"]) {
+    s.disk.pictures.set(path, { made: 1, time: 2 });
+    await pickOld(s, path);
+    assert.equal(oldRow(s).description, "Choose a PNG, JPG or WebP picture from a drive on this PC");
+    assert.deepEqual(s.latest(), []);
+    assert.deepEqual(s.attempts, []);
+  }
+  s.picture();
+  await pickOld(s, folder + "\\game.jpg");
+  assert.equal(oldRow(s).description, note);
+  assert.deepEqual(s.commits, ["game.jpg"]);
+});
+
+test("a manual pick works while paused", async () => {
+  const s = await openWindow(setup());
+  await s.choose("pause", "restart");
+  s.picture(oldName, "D:\\Archive");
+  await pickOld(s);
+  assert.deepEqual(s.commits, [oldName]);
+});
+
+test("offline picks retry and Send again works online without saving the pick", async () => {
+  const s = await openWindow(setup("offline")), before = s.disk.text;
+  s.picture(oldName, "D:\\Archive");
+  await pickOld(s);
+  await s.tick(343000);
+  assert.ok(s.attempts.length > 1);
+  assert.equal(s.latest()[0].state, "Not sent");
+  assert.equal(s.disk.text, before);
+  s.mode = "ok";
+  s.latest()[0].again();
+  await s.tick(0);
+  assert.deepEqual(s.commits, [oldName]);
+  assert.equal(s.latest()[0].state, "Sent");
+  assert.ok(s.beforeUpload.every(text => text === before));
+  assert.equal(s.disk.text, before);
+});
+
+test("the sidebar has no picture picker", async () => {
+  const s = setup();
+  await s.open();
+  assert.equal(s.row("old"), undefined);
 });

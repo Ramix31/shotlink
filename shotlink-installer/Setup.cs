@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Shotlink Setup")]
 [assembly: AssemblyProduct("Shotlink")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // never a DLL lying next to it in Downloads
 
 class Problem : Exception { public Problem(string m) : base(m) { } }
