@@ -47,6 +47,8 @@ function setup(mode, disk = { text: "" }, library = []) {
   s.folderCalls = [];
   s.names = [];
   s.logs = [];
+  s.restarts = [];
+  s.urls = [];
   s.now = () => now;
   s.gameIds = [];
   function schedule(fn, delay = 0) {
@@ -108,13 +110,14 @@ function setup(mode, disk = { text: "" }, library = []) {
     setInterval(fn, delay) { // only the wait for a game to close, not start() or the 12 h update check
       const id = {};
       const again = () => { id.timer = schedule(() => { again(); fn(); }, delay); };
-      if (delay === 5000 || delay === 2000 && s.buttons) again();
+      if (delay === 5000 || delay === 2000 && s.buttons || delay > 1e7 && mode === "update") again();
       return id;
     },
     clearInterval: id => timers.delete(id?.timer),
     App: { GetCurrentUser: () => ({ strSteamID: s.owner, bIsLimited: s.mode === "limited" }) },
     SteamClient: {
-      System: { async OpenFileDialog(options) {
+      User: { StartRestart: flag => s.restarts.push(flag) },
+      System: { OpenInSystemBrowser: url => s.urls.push(url), async OpenFileDialog(options) {
         s.dialog = options;
         if (s.pick instanceof Error) throw s.pick;
         return s.pick;
@@ -171,9 +174,10 @@ function setup(mode, disk = { text: "" }, library = []) {
         if (s.onSave) return Promise.resolve(s.onSave(args.text)).then(() => '"ok"');
         return '"ok"';
       }
+      if (method === "check_update") s.updateChecks = (s.updateChecks ?? 0) + 1;
       if (method === "check_update") return s.mode === "update" ? "2.0.0" : "";
       if (method === "notice_language") return disk.language ?? "en";
-      if (method === "install_update") { s.installs++; return "ok"; }
+      if (method === "install_update") { s.installs++; return s.failInstall ? "failed" : "ok"; }
     } },
     MILLENNIUM_API: {
       toaster: { toast: notice => s.notices.push(notice) },
@@ -361,17 +365,90 @@ test("account change during backoff stops retries silently", async () => {
   assert.equal(s.notices.length, 0);
 });
 
-test("update offer, click, done", async () => {
-  const s = setup("update");
+async function updateWindow(mode = "update") {
+  const s = await openWindow(setup(mode));
   await s.tick(15000);
-  const toast = s.notices[0];
-  assert.equal(toast.body.text, "Click to update to 2.0.0");
-  toast.onClick();
-  assert.equal(toast.body.text, "Updating...");
+  s.update = () => s.windowPage().text[0];
+  return s;
+}
+
+test("an update marks the title button and comes first in the window", async () => {
+  const s = await updateWindow();
+  assert.deepEqual(s.notices, []);
+  assert.equal(s.update().key, "update");
+  assert.equal(s.update().description, "2.0.0 is out");
+  assert.equal(s.update().child.child, "Update now");
+  function marked() {
+    assert.equal(s.buttons[0].title, "Shotlink update");
+    assert.match(s.buttons[0].innerHTML, /<span/);
+  }
+  marked();
+  s.buttons.pop();
+  await s.tick(2000);
+  marked();
+});
+
+test("no update leaves the button and window unmarked", async () => {
+  const s = await updateWindow("ok");
+  assert.doesNotMatch(s.buttons[0].innerHTML, /<span/);
+  assert.ok(!s.windowPage().text.some(row => row.key === "update"));
+  assert.equal(s.row("update"), undefined);
+});
+
+test("a double click installs once and cannot restart Steam", async () => {
+  const s = await updateWindow();
+  const click = s.update().child.onClick;
+  click();
+  assert.equal(s.update().description, "Updating...");
+  assert.equal(s.update().child, undefined);
+  click();
+  await s.tick(999);
+  assert.equal(s.update().child.child, "Restart Steam");
+  s.update().child.onClick();
+  assert.equal(s.installs, 1);
+  assert.deepEqual(s.restarts, []);
+  await s.tick(1);
+  s.update().child.onClick();
+  assert.deepEqual(s.restarts, [false]);
+});
+
+test("a running game prevents the update restart", async () => {
+  const s = await updateWindow();
+  s.update().child.onClick();
+  await s.tick(1000);
+  s.running.push(1);
+  s.update().child.onClick();
+  assert.equal(s.update().description, "Close your game first");
+  assert.deepEqual(s.restarts, []);
+});
+
+test("a failed update links to the releases page", async () => {
+  const s = await updateWindow();
+  s.failInstall = true;
+  s.update().child.onClick();
+  await s.tick(1000);
+  assert.equal(s.update().description, "The update failed");
+  s.update().child.onClick();
+  assert.deepEqual(s.urls, ["https://github.com/Ramix31/shotlink/releases/latest"]);
+});
+
+test("sidebar settings also offer the update", async () => {
+  const s = await updateWindow();
+  assert.equal(s.row("update").description, "2.0.0 is out");
+  s.row("update").child.onClick();
   await s.tick(0);
   assert.equal(s.installs, 1);
-  assert.equal(toast.body.text, "Done. Click to restart Steam");
-  assert.equal(s.notices[1].body.text, toast.body.text);
+  assert.equal(s.update().child.child, "Restart Steam");
+});
+
+test("without a title button one toast offers the update", async () => {
+  const s = setup("update");
+  await s.tick(15000);
+  assert.equal(s.notices.length, 1);
+  s.notices[0].onClick();
+  await s.tick(0);
+  assert.equal(s.installs, 1);
+  assert.equal(s.notices.length, 1);
 });
 
 test("success stays silent", async () => {
@@ -1539,4 +1616,32 @@ test("a WebP that cannot be converted is reported, never sent as it is", async (
   await s.tick(343000);
   assert.deepEqual(s.attempts, []);
   assert.equal(s.latest()[0].state, "Not sent");
+});
+
+test("no second check while an update waits for its click: it would drop the package", async () => {
+  const s = setup("update");
+  s.mode = "ok";
+  await s.tick(15000);
+  assert.equal(s.updateChecks, 1);
+  for (let i = 0; i < 145; i++) await s.tick(300000);
+  assert.equal(s.updateChecks, 2); // nothing found yet, so it looks again
+  s.mode = "update";
+  for (let i = 0; i < 145; i++) await s.tick(300000);
+  assert.equal(s.updateChecks, 3);
+  for (let i = 0; i < 145; i++) await s.tick(300000);
+  assert.equal(s.updateChecks, 3);
+});
+
+test("the notice that replaces the button follows the update", async () => {
+  const s = setup("update");
+  await s.tick(15000);
+  const text = () => s.notices[0].body.text;
+  assert.equal(text(), "2.0.0 is out. Update now");
+  s.notices[0].onClick();
+  assert.equal(text(), "Updating...");
+  await s.tick(1000);
+  s.running.push(1);
+  s.notices[0].onClick();
+  assert.equal(text(), "Close your game first. Restart Steam");
+  assert.deepEqual(s.restarts, []);
 });

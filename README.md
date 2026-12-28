@@ -52,10 +52,11 @@ The phone button at the top of Steam opens the Shotlink window: your latest pict
 Press **Choose a picture** in the Shotlink window and pick any PNG, JPG or WebP on your PC, however old. Nothing old is sent unless you pick it yourself.
 
 ### Updates inside Steam
-When a new version is out, a notice appears in Steam. Click it to install, then click again to restart Steam. Nothing is installed until you click. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
+When a new version is out, a red dot appears on the phone button at the top of Steam. Open the window and press **Update now**, then **Restart Steam**. Nothing is installed until you click. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
 
 ## 🆕 What's new
 
+- **1.2.2:** updates moved into the Shotlink window. A red dot on the phone button tells you when there is one.
 - **1.2.1:** WebP pictures now arrive. Steam does not accept WebP, so Shotlink turns it into a PNG first, with no quality lost.
 - **1.2.0:** send an old picture: pick any picture on your PC in the Shotlink window.
 - **1.1.1:** damaged data no longer stops the plugin.
@@ -136,9 +137,10 @@ Shotlink is free. If you like it, you can buy me a coffee:
 - **ألعاب برا Steam بعد:** اربط المجلد اللي تنحفظ فيه صورها، وكل صورة جديدة تنرسل لك. ما ينرسل إلا اللي يتصور بعد الربط وSteam مفتوح (PNG وJPEG وWebP).
 - **كل شيء بنافذة وحدة:** زر الجوال فوق في Steam يفتح لك آخر صورك، والإيقاف المؤقت، والألعاب المستثناة، والمجلدات. ولو صورة ما انرسلت، اضغط **أعد الإرسال**.
 - **أرسل صورة قديمة:** اضغط **اختر صورة** في نفس النافذة، واختر أي صورة PNG أو JPG أو WebP من جهازك مهما كان تاريخها. ما ينرسل شيء قديم إلا اللي تختاره بيدك.
-- **التحديث من داخل Steam:** يطلع لك تنبيه، تضغط عليه يتحدّث، وتضغط مرة ثانية يعيد تشغيل Steam. ما يتثبت شيء إلا إذا ضغطت، وأي ملف ما عليه توقيعنا ينرفض.
+- **التحديث من داخل Steam:** تطلع نقطة حمراء على زر الجوال فوق، تفتح النافذة وتضغط **حدّث الحين**، وبعدها **أعد تشغيل Steam**. ما يتثبت شيء إلا إذا ضغطت، وأي ملف ما عليه توقيعنا ينرفض.
 
 ### وش الجديد
+- **1.2.2:** التحديث صار داخل نافذة Shotlink، ونقطة حمراء على زر الجوال تعلمك إذا فيه تحديث.
 - **1.2.1:** صور WebP صارت توصل. Steam ما يقبل WebP، فالإضافة تحولها PNG قبل الإرسال بدون ما تنقص جودتها.
 - **1.2.0:** أرسل صورة قديمة: اختر أي صورة من جهازك من نافذة Shotlink.
 - **1.1.1:** البيانات التالفة ما عاد توقف الإضافة.

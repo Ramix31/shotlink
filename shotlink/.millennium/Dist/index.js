@@ -694,7 +694,7 @@
       const row = (key, label, description, options, selectedOption, onChange) =>
         h(Field, { key, childrenLayout: inWindow ? "inline" : "below", label: say(label), description: say(description) },
           h(Dropdown, { rgOptions: options, selectedOption, strDefaultLabel: texts.add, onChange }));
-      return h("div", null, ...(inWindow ? [latest(all),
+      return h("div", null, ...(update ? [updateRow()] : []), ...(inWindow ? [latest(all),
         h(Field, { key: "old", label: say(texts.old), description: say(oldBad ? texts.oldBad : texts.oldNote) }, button(texts.oldPick, chooseOld))] : []),
         row("pause", texts.sending, note, ["on", "hour", "restart"].map(data => ({ data, label: say(texts[data]) })), mode, pause),
         row("games", texts.games, failed ? texts.error : texts.gamesNote,
@@ -705,6 +705,11 @@
         h(Field, { key: "folder", label: say(texts.folder), description: say(folderError || (mine.length ? texts.folderOn : texts.folderNote)) }, button(texts.choose, chooseFolder)),
         ...mine.map((link, i) => h(Field, { key: `linked${i}`, label: link.path },
           button(texts.remove, () => settle(changeFolders(links => links.filter(other => other !== link)))))));
+    }
+
+    function updateRow() {
+      const [text, label] = TEXTS[language][update.state](update.version);
+      return h(Field, { key: "update", label: say(TEXTS[language].title), description: say(text) }, label && button(label, continueUpdate));
     }
 
     function latest(apps) {
@@ -725,26 +730,36 @@
 
     (window.MILLENNIUM_SIDEBAR_NAVIGATION_PANELS ||= {})[NAME] =
       { title: "Shotlink", icon: IconsModule?.Settings && h(IconsModule.Settings), content: h(Settings) };
-    addButton(texts.open, () => h("div", { dir: language === "ar" ? "rtl" : "ltr" },
+    addButton(texts.open, TEXTS[language].title, () => h("div", { dir: language === "ar" ? "rtl" : "ltr" },
       h("div", { style: { fontSize: "22px", fontWeight: 700, color: "#fff", marginBottom: "12px" } }, "Shotlink"), h(Settings, { inWindow: true })));
   }
 
   // The button in Steam's title bar. Steam redraws that bar and may recreate the window, so it is looked after.
-  function addButton(label, content) {
+  function addButton(label, updateLabel, content) {
     const { findClassModule, showModal, ModalRoot } = window.MILLENNIUM_API, h = window.SP_REACT.createElement;
     const classes = findClassModule?.(names => names.TitleBarControls && names.AccountMenu);
     if (!classes || !showModal || !ModalRoot) return log("no button in this version of Steam, the settings page still works");
     const Window = ({ closeModal }) => h(ModalRoot, { closeModal, onCancel: closeModal }, content());
+    hasButton = true;
+    const drawButton = button => {
+      const text = update ? updateLabel : label;
+      if (button.title === text) return;
+      button.title = text;
+      button.setAttribute("aria-label", text);
+      button.innerHTML = `<svg class="${classes.Icon}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="6" y="1.5" width="12" height="21" rx="2.5"/><path d="M12 6v9m-3-3 3 3 3-3"/></svg>`
+        + (update ? `<span style="position:absolute;top:3px;right:9px;width:9px;height:9px;border-radius:50%;background:#ff5a4f"></span>` : "");
+    };
     let shown;
     setInterval(() => {
       const steam = window.g_PopupManager?.GetExistingPopup("SP Desktop_uid0")?.m_popup, bar = steam?.document?.querySelector(`.${classes.TitleBarControls}`);
-      if (!bar || bar.querySelector("#shotlink-button")) return;
+      if (!bar) return;
+      const present = bar.querySelector("#shotlink-button");
+      if (present) return drawButton(present);
       const button = steam.document.createElement("div");
-      Object.assign(button, { id: "shotlink-button", className: classes.Button, title: label, tabIndex: 0 });
-      Object.assign(button.style, { width: "48px", height: "24px", marginRight: "8px", display: "flex", alignItems: "center", justifyContent: "center", background: "#3d445099" });
+      Object.assign(button, { id: "shotlink-button", className: classes.Button, tabIndex: 0 });
+      Object.assign(button.style, { width: "48px", height: "24px", marginRight: "8px", display: "flex", alignItems: "center", justifyContent: "center", background: "#3d445099", position: "relative" });
       button.setAttribute("role", "button");
-      button.setAttribute("aria-label", label);
-      button.innerHTML = `<svg class="${classes.Icon}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="6" y="1.5" width="12" height="21" rx="2.5"/><path d="M12 6v9m-3-3 3 3 3-3"/></svg>`;
+      drawButton(button);
       const show = () => {
         try { shown?.Close(); } catch {} // one at a time; it may be gone already
         shown = showModal(h(Window), steam, { strTitle: "Shotlink", popupWidth: 680, popupHeight: 640 });
@@ -755,48 +770,47 @@
     }, 2000);
   }
 
-  // Update notice. Millennium only announces plugins from its store.
+  // Updates. Millennium only announces plugins from its store.
   // The download, its signature check and the installation are in main.lua.
   const DOWNLOAD = "https://github.com/Ramix31/shotlink/releases/latest";
-  const TEXTS = {
+  const TEXTS = { // state: [what is shown, the button]
     ar: {
-      title: "تحديث Shotlink", offer: v => `نزل ${v}، اضغط للتحديث`, busy: () => "جاري التحديث...",
-      done: () => "تم. اضغط لإعادة تشغيل Steam", game: () => "اقفل اللعبة أول ثم اضغط هنا", failed: () => "ما كمل. اضغط لتحميله بنفسك",
+      title: "تحديث Shotlink", offer: v => [`نزل ${v}`, "حدّث الحين"], busy: () => ["جاري التحديث..."],
+      done: () => ["تم. يشتغل بعد إعادة تشغيل Steam", "أعد تشغيل Steam"], game: () => ["اقفل اللعبة أول", "أعد تشغيل Steam"], failed: () => ["ما كمل التحديث", "حمّله بنفسك"],
     },
     en: {
-      title: "Shotlink update", offer: v => `Click to update to ${v}`, busy: () => "Updating...",
-      done: () => "Done. Click to restart Steam", game: () => "Close your game, then click", failed: () => "Failed. Click to download it",
+      title: "Shotlink update", offer: v => [`${v} is out`, "Update now"], busy: () => ["Updating..."],
+      done: () => ["Done. It starts working when Steam restarts", "Restart Steam"], game: () => ["Close your game first", "Restart Steam"], failed: () => ["The update failed", "Download it"],
     },
   };
-  let announced = "";
+  let update; // { version, state, since } once there is one: a dot on the button in the title bar and a row in the window
+  let hasButton = false; // a later Steam may have no place for the button; only then a notice tells about the update
 
-  function announce(version, language) {
-    const texts = TEXTS[language];
-    let state = "offer", since = 0;
-    const set = next => { state = next; since = Date.now(); toast.redraw(); };
-    const toast = liveToast({ language, icon: "Download", title: () => texts.title, body: () => texts[state](version), onClick });
-
-    async function onClick() {
-      if (Date.now() - since < 1000) return; // a double click must not also restart Steam
-      if (state === "offer") {
-        set("busy");
-        const result = await callLua("install_update").catch(e => { log(`update: ${e?.message ?? e}`); });
-        set(result === "ok" ? "done" : "failed");
-        toast.show(); // in case the first one is about to disappear
-      } else if (state === "done" || state === "game") {
-        if (window.SteamUIStore?.RunningApps?.length) set("game");
-        else SteamClient.User.StartRestart(false);
-      } else if (state === "failed") SteamClient.System.OpenInSystemBrowser(DOWNLOAD);
-    }
-    toast.show();
+  async function continueUpdate() {
+    if (Date.now() - update.since < 1000) return; // a double click must not also restart Steam
+    const set = state => { Object.assign(update, { state, since: Date.now() }); changed(); };
+    if (update.state === "offer") {
+      set("busy");
+      const result = await callLua("install_update").catch(e => { log(`update: ${e?.message ?? e}`); });
+      set(result === "ok" ? "done" : "failed");
+    } else if (update.state === "done" || update.state === "game") {
+      if (window.SteamUIStore?.RunningApps?.length) set("game");
+      else SteamClient.User.StartRestart(false);
+    } else if (update.state === "failed") SteamClient.System.OpenInSystemBrowser(DOWNLOAD);
   }
 
   async function checkUpdate() {
+    if (update) return; // another check would drop the package that main.lua holds for the click
     try {
       const version = await callLua("check_update");
-      if (!/^\d+\.\d+\.\d+$/.test(version) || version === announced) return;
-      announce(version, await noticeLanguage());
-      announced = version;
+      if (!/^\d+\.\d+\.\d+$/.test(version)) return;
+      update = { version, state: "offer", since: 0 };
+      changed();
+      if (hasButton) return;
+      const language = await noticeLanguage(), texts = TEXTS[language];
+      const toast = liveToast({ language, icon: "Download", title: () => texts.title, body: () => texts[update.state](update.version).join(". "), onClick: continueUpdate });
+      watchers.add(toast.redraw);
+      toast.show();
     } catch (e) { log(`update check: ${e?.message ?? e}`); }
   }
 
