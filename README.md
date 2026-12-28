@@ -46,10 +46,22 @@ Screenshots upload two at a time and the rest wait their turn. If your connectio
 Link the folder where another game or tool saves its screenshots, and new pictures there are sent the same way. Only pictures taken after you link it, while Steam is open, are sent. PNG, JPEG and WebP.
 
 ### One window for everything
-The phone button at the top of Steam opens the Shotlink window: your latest pictures, a pause switch, games to skip and linked folders. If a picture could not be sent, press **Send again**. To send an old picture, press **Choose a picture** and pick one from your PC.
+The phone button at the top of Steam opens the Shotlink window: your latest pictures, a pause switch, games to skip and linked folders. If a picture could not be sent, press **Send again**.
+
+### Send an old picture
+Press **Choose a picture** in the Shotlink window and pick any PNG, JPG or WebP on your PC, however old. Nothing old is sent unless you pick it yourself.
 
 ### Updates inside Steam
 When a new version is out, a notice appears in Steam. Click it to install, then click again to restart Steam. Nothing is installed until you click. Every update is digitally signed, and the plugin refuses any file whose signature does not match.
+
+## 🆕 What's new
+
+- **1.2.1:** WebP pictures now arrive. Steam does not accept WebP, so Shotlink turns it into a PNG first, with no quality lost.
+- **1.2.0:** send an old picture: pick any picture on your PC in the Shotlink window.
+- **1.1.1:** damaged data no longer stops the plugin.
+- **1.1.0:** folders outside Steam, the Shotlink window, Send again, pause, and unsent pictures continue after a restart.
+
+Every version is on the [releases page](https://github.com/Ramix31/shotlink/releases).
 
 ## 📥 Install
 
@@ -90,7 +102,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/shotlink/issues/new) wit
 
 - **Every** screenshot you take in Steam is uploaded to Valve's servers with your own account, the same way "Send to phone" does it, unless you pause sending or skip that game in the Shotlink window.
 - If you link a folder, **every** new picture in it is sent too, even one that is not from a game.
-- Steam also receives your PC's name. Hidden photo details such as location (EXIF, XMP, IPTC) are removed from JPEG, PNG and WebP pictures first, and pictures from linked folders or picked by hand are sent without their file name.
+- Steam also receives your PC's name. Hidden photo details such as location (EXIF, XMP, IPTC) are removed from JPEG, PNG and WebP pictures first (WebP becomes a PNG, because Steam does not accept WebP), and pictures from linked folders or picked by hand are sent without their file name.
 - There is no server of ours in between, and nothing about you is sent to us. The names of sent Steam screenshots are kept in a log on your PC, and a small file there lists the pictures that are still waiting.
 - The update check downloads one public file from GitHub, shortly after Steam starts and every 12 hours.
 
@@ -123,8 +135,16 @@ Shotlink is free. If you like it, you can buy me a coffee:
 - **صوّر براحتك:** ترفع صورتين في نفس الوقت والباقي ينتظر دوره. ولو فصل النت تعيد المحاولة لين 3 مرات.
 - **ألعاب برا Steam بعد:** اربط المجلد اللي تنحفظ فيه صورها، وكل صورة جديدة تنرسل لك. ما ينرسل إلا اللي يتصور بعد الربط وSteam مفتوح (PNG وJPEG وWebP).
 - **كل شيء بنافذة وحدة:** زر الجوال فوق في Steam يفتح لك آخر صورك، والإيقاف المؤقت، والألعاب المستثناة، والمجلدات. ولو صورة ما انرسلت، اضغط **أعد الإرسال**.
-- **صورة قديمة؟** اضغط **اختر صورة** في نفس النافذة، واختر أي صورة من جهازك وتنرسل لحالها.
+- **أرسل صورة قديمة:** اضغط **اختر صورة** في نفس النافذة، واختر أي صورة PNG أو JPG أو WebP من جهازك مهما كان تاريخها. ما ينرسل شيء قديم إلا اللي تختاره بيدك.
 - **التحديث من داخل Steam:** يطلع لك تنبيه، تضغط عليه يتحدّث، وتضغط مرة ثانية يعيد تشغيل Steam. ما يتثبت شيء إلا إذا ضغطت، وأي ملف ما عليه توقيعنا ينرفض.
+
+### وش الجديد
+- **1.2.1:** صور WebP صارت توصل. Steam ما يقبل WebP، فالإضافة تحولها PNG قبل الإرسال بدون ما تنقص جودتها.
+- **1.2.0:** أرسل صورة قديمة: اختر أي صورة من جهازك من نافذة Shotlink.
+- **1.1.1:** البيانات التالفة ما عاد توقف الإضافة.
+- **1.1.0:** مجلدات برا Steam، ونافذة Shotlink، وأعد الإرسال، والإيقاف المؤقت، والصور اللي ما انرسلت تكمل بعد إعادة التشغيل.
+
+كل الإصدارات في [صفحة الإصدارات](https://github.com/Ramix31/shotlink/releases).
 
 ### طريقة التركيب
 1. ثبّت [Millennium 3](https://steambrew.app/) وشغّل Steam مرة.
@@ -156,7 +176,7 @@ Shotlink is free. If you like it, you can buy me a coffee:
 ### الخصوصية
 - **كل** صورة تصورها في Steam تنرفع لسيرفرات Valve بحسابك، بنفس طريقة زر الإرسال، إلا إذا وقفت الإرسال أو استثنيت اللعبة من نافذة Shotlink.
 - لو ربطت مجلد، **كل** صورة جديدة تنزل فيه تنرسل، حتى لو مو من لعبة.
-- يوصل Steam اسم جهازك بعد. وتنحذف البيانات المخفية مثل الموقع (EXIF وXMP وIPTC) من صور JPEG وPNG وWebP قبل الإرسال، وصور المجلدات واللي تختارها بيدك تنرسل بدون اسم ملفها.
+- يوصل Steam اسم جهازك بعد. وتنحذف البيانات المخفية مثل الموقع (EXIF وXMP وIPTC) من صور JPEG وPNG وWebP قبل الإرسال (وWebP تتحول PNG لأن Steam ما يقبلها)، وصور المجلدات واللي تختارها بيدك تنرسل بدون اسم ملفها.
 - ما فيه سيرفر لنا بالنص، وما يوصلنا عنك شيء. أسماء صور Steam المرسلة تنحفظ في سجل على جهازك بس، ومعه ملف صغير بالصور اللي تنتظر الإرسال.
 - فحص التحديث يحمّل ملف عام من GitHub بعد تشغيل Steam وكل 12 ساعة.
 

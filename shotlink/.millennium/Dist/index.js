@@ -48,20 +48,26 @@
         if (end > size) break;
         pos = next(pos, end, ["tEXt", "zTXt", "iTXt", "eXIf", "tIME"].includes(name(pos + 4)));
       }
-    } else if (size > 30 && name(0) === "RIFF" && name(8) === "WEBP") {
-      for (let pos = 12; pos + 8 <= size;) {
-        const length = view.getUint32(pos + 4, true), end = Math.min(pos + 8 + length + length % 2, size);
-        if (pos + 8 + length > size) break;
-        pos = next(pos, end, ["EXIF", "XMP "].includes(name(pos)));
-      }
     }
     parts.push(bytes.slice(start));
-    if (parts.length > 1 && name(0) === "RIFF") { // the header holds the size and says which of the two are inside
-      const head = new DataView(parts[0]);
-      head.setUint32(4, parts.reduce((sum, part) => sum + part.byteLength, -8), true);
-      if (name(12) === "VP8X") head.setUint8(20, head.getUint8(20) & ~0x0c);
-    }
     return parts;
+  }
+
+  function draw(picture) {
+    const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+    canvas.getContext("2d").drawImage(picture, 0, 0);
+    picture.close();
+    return canvas;
+  }
+
+  // Steam's server refuses WebP (HTTP 400), so it becomes a PNG: no quality lost, and only the pixels are kept.
+  // Known by its content, browsers also save WebP as .jpg.
+  async function withoutWebp(shot) {
+    if (!/^RIFF[^]{4}WEBP/.test(String.fromCharCode(...new Uint8Array(shot.bytes).subarray(0, 12)))) return shot;
+    const canvas = draw(await createImageBitmap(new Blob([shot.bytes], { type: "image/webp" })));
+    const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error("the WebP picture cannot be converted");
+    return { ...shot, name: shot.name.replace(/\w+$/, "png"), bytes: await png.arrayBuffer() };
   }
 
   const within = (promise, ms, what) => new Promise((resolve, reject) => {
@@ -80,7 +86,7 @@
     return json;
   }
 
-  const MIME = { png: "image/png", avif: "image/avif", webp: "image/webp" };
+  const MIME = { png: "image/png", avif: "image/avif" };
   const MAX_BYTES = 100 * 1024 * 1024;
   // not worth retrying by itself; the reason picks the notice, see FAILURES
   const final = (message, reason) => Object.assign(new Error(message), { final: true, reason });
@@ -174,7 +180,7 @@
     await checkStill();
     await checkAllowed(strGameID);
     const machine = await within(SteamClient.Auth.GetLocalHostname(), 5000, "hostname").catch(() => "");
-    let { name, bytes, width, height } = job.outside ? await readOutside(job) : await readShot(strGameID, hHandle);
+    let { name, bytes, width, height } = await withoutWebp(job.outside ? await readOutside(job) : await readShot(strGameID, hHandle));
     const type = MIME[name.split(".").pop().toLowerCase()] ?? "image/jpeg";
     if (bytes.byteLength > MAX_BYTES) throw final("larger than 100 MB", "big");
     const file = new Blob(stripMetadata(bytes), { type });
@@ -340,11 +346,7 @@
 
   async function addThumbnail(item, file) {
     if (item.image) return;
-    const picture = await createImageBitmap(file, { resizeWidth: 320, resizeQuality: "medium" });
-    const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
-    canvas.getContext("2d").drawImage(picture, 0, 0);
-    picture.close();
-    item.image = canvas.toDataURL("image/jpeg", 0.8);
+    item.image = draw(await createImageBitmap(file, { resizeWidth: 320, resizeQuality: "medium" })).toDataURL("image/jpeg", 0.8);
     changed();
   }
 

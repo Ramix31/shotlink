@@ -139,7 +139,7 @@ function setup(mode, disk = { text: "" }, library = []) {
         if (!pictures.has(path) || offset) return '""';
         const name = path.split("\\").at(-1);
         s.names.push(name);
-        return JSON.stringify(Buffer.from(name).toString("base64"));
+        return JSON.stringify((s.content ? Buffer.from(s.content, "latin1") : Buffer.from(name)).toString("base64"));
       }
       if (method === "new_pictures" || method === "read_picture") {
         const { folder, since, name, created } = JSON.parse(args.payload);
@@ -192,6 +192,7 @@ function setup(mode, disk = { text: "" }, library = []) {
       const name = s.names[at] ?? sent;
       if (url.includes("/beginfileupload/")) {
         s.beforeUpload.push(disk.text);
+        s.sent = [sent, body.get("file_type"), Number(body.get("file_size"))];
         s.attempts.push(name);
         if (s.mode === "offline") throw Error("offline");
         return { ok: true, json: async () => ({ result: {
@@ -209,6 +210,7 @@ function setup(mode, disk = { text: "" }, library = []) {
   context.document.createElement = () => ({
     getContext: () => ({ drawImage() { if (s.badCanvas) throw Error("canvas failed"); } }),
     toDataURL: () => "data:image/jpeg;base64,AQID",
+    toBlob: (done, type) => done(s.badPng ? null : new Blob(["pixels as " + type], { type })),
   });
   s.desktop = () => {
     s.buttons = [];
@@ -1427,17 +1429,13 @@ test("a picture that fails again while its notice is up is counted once", async 
 });
 
 test("private details are dropped from every kind of picture, the rest is untouched", async () => {
-  const be = n => String.fromCharCode(n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255), le = n => [...be(n)].reverse().join("");
+  const be = n => String.fromCharCode(n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255);
   const jpg = (code, data) => "\xff" + code + be(data.length + 2).slice(2) + data;
   const png = (type, data) => be(data.length) + type + data + "CRC!";
-  const riff = (type, data) => type + le(data.length) + data + (data.length % 2 ? "\0" : "");
-  const webp = (flags, ...chunks) => { const all = "WEBP" + riff("VP8X", flags + "\0".repeat(9)) + chunks.join(""); return "RIFF" + le(all.length) + all; };
-  const head = "\x89PNG\r\n\x1a\n", image = riff("VP8 ", "image data");
+  const head = "\x89PNG\r\n\x1a\n";
   for (const [file, expected] of [
     ["\xff\xd8" + jpg("\xe0", "JFIF") + jpg("\xe1", "GPS") + jpg("\xe2", "ICC") + jpg("\xed", "IPTC") + jpg("\xfe", "me") + "\xff" + jpg("\xfe", "padded") + jpg("\xda", "") + "x\xff\0\xff\xd0y" + jpg("\xfe", "me") + jpg("\xda", "") + "z\xff\xd9", "\xff\xd8" + jpg("\xe0", "JFIF") + jpg("\xe2", "ICC") + "\xff" + jpg("\xda", "") + "x\xff\0\xff\xd0y" + jpg("\xda", "") + "z\xff\xd9"],
-    [webp("\x04", image, riff("XMP ", "odd")).slice(0, -1), webp("\0", image)],
     [head + png("IHDR", "size") + png("tEXt", "me") + png("iCCP", "colour") + png("eXIf", "GPS") + png("IDAT", "tEXt") + png("iTXt", "XMP") + png("IEND", ""), head + png("IHDR", "size") + png("iCCP", "colour") + png("IDAT", "tEXt") + png("IEND", "")],
-    [webp("\x2c", riff("ICCP", "colour"), image, riff("EXIF", "GPS"), riff("XMP ", "me")), webp("\x20", riff("ICCP", "colour"), image)],
     [head + be(4000000000) + "tEXtcut", head + be(4000000000) + "tEXtcut"], // damaged: sent as it is
   ]) {
     const s = setup();
@@ -1519,4 +1517,26 @@ test("the sidebar has no picture picker", async () => {
   const s = setup();
   await s.open();
   assert.equal(s.row("old"), undefined);
+});
+
+test("a WebP is sent as a PNG, whatever its name says", async () => {
+  for (const name of ["a.webp", "a.jpg"]) {
+    const s = await openWindow(setup());
+    s.content = "RIFF\x1a\0\0\0WEBPVP8X secret";
+    s.picture(name);
+    await pickOld(s, folder + "\\" + name);
+    assert.equal(s.uploaded, "pixels as image/png");
+    assert.deepEqual(s.sent, ["picture.png", "image/png", s.uploaded.length]);
+    assert.equal(s.latest()[0].state, "Sent");
+  }
+});
+
+test("a WebP that cannot be converted is reported, never sent as it is", async () => {
+  const s = await openWindow(setup());
+  Object.assign(s, { content: "RIFF\x1a\0\0\0WEBPVP8X", badPng: true });
+  s.picture("a.webp");
+  await pickOld(s, folder + "\\a.webp");
+  await s.tick(343000);
+  assert.deepEqual(s.attempts, []);
+  assert.equal(s.latest()[0].state, "Not sent");
 });
