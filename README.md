@@ -15,6 +15,7 @@
 <br><br>
 
 <a href="https://github.com/Ramix31/shotlink/releases/latest"><img src="https://img.shields.io/badge/download-latest%20release-a4d007?style=for-the-badge&colorA=4c6b22&logo=github&logoColor=white" height="40" alt="Download latest release"></a>
+<a href="https://ko-fi.com/rahk_04"><img src="https://img.shields.io/badge/support-Ko--fi-FF5E5B?style=for-the-badge&colorA=171a21&logo=ko-fi&logoColor=white" height="40" alt="Support on Ko-fi"></a>
 
 <br><br>
 
@@ -106,6 +107,12 @@ Still stuck? [Open an issue](https://github.com/Ramix31/shotlink/issues/new) wit
 - There is no server of ours in between, and nothing about you is sent to us. The names of sent Steam screenshots are kept in a log on your PC, and a small file there lists the pictures that are still waiting.
 - The update check downloads one public file from GitHub, shortly after Steam starts and every 12 hours.
 
+## ☕ Support
+
+Shotlink is free. If you like it, you can buy me a coffee:
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/rahk_04)
+
 ## ⚠️ Disclaimer
 
 - Shotlink and Millennium are unofficial and are not affiliated with Valve. Use them at your own risk.
@@ -175,6 +182,7 @@ Still stuck? [Open an issue](https://github.com/Ramix31/shotlink/issues/new) wit
 - ما فيه سيرفر لنا بالنص، وما يوصلنا عنك شيء. أسماء صور Steam المرسلة تنحفظ في سجل على جهازك بس، ومعه ملف صغير بالصور اللي تنتظر الإرسال.
 - فحص التحديث يحمّل ملف عام من GitHub بعد تشغيل Steam وكل 12 ساعة.
 
+إذا عجبتك الإضافة، تقدر تدعمني من <a href="https://ko-fi.com/rahk_04">Ko-fi</a>.
 
 الإضافة و Millennium غير رسمية وما لها علاقة بـ Valve، فاستخدامها على مسؤوليتك. وأغلب الكود مكتوب بالذكاء الاصطناعي.
 
